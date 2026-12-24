@@ -5,3 +5,4 @@ __pycache__/
 .claude/
 .codex/
 .gemini/
+marketing/campaigns/*/reels/
