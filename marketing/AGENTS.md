@@ -16,6 +16,7 @@ Marketing strategy, automation prompts, task definitions, and reusable channel c
 - `marketing/agent-brief/agent-operating-brief.md` is the machine-readable operating brief for Hermes (Gemma 12B) and OpenClaw.
 - `marketing/agent-brief/tasks/*.yaml` defines scheduled automation tasks for enrichment, scraping, classification, generation, distribution, and reply tracking.
 - `marketing/agent-brief/templates/*.md` contains reusable channel copy for cold email, Reddit, Facebook groups, X/Twitter, LinkedIn, Instagram, DMs, and blog/SEO outlines.
+- `marketing/campaigns/YYYY-MM-DD-<campaign-slug>/` stores individual campaign drafts and assets outside `templates/`, named with the year, month, day, and campaign slug.
 
 ## Marketing Automation Operating Rules
 
