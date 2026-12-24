@@ -38,17 +38,18 @@ Carousels hold attention longer on Instagram and let you separate the milestone 
 - **Divider line + Holiday sign-off:** `Merry Christmas & Happy New Year 2027 from the carsharingwhitelabel.com team`
 - **Bottom handle:** `@carsharingwhitelabel`
 
-## Option C: 12-Second Instagram Reel (Recommended for non-follower reach)
+## Option C: 12-Second Instagram Reel (Selected: Friendly / Warm Variant)
 
-- **Canvas & export:** `1080 x 1920 px` (9:16 vertical), 30 fps CFR, MP4 (H.264, `8-12 Mbps` VBR), AAC stereo audio (`48 kHz`, `128 kbps`), no third-party watermarks.
-- **UI safe zone:** Keep all text and stat cards clear of the top `14%` (`~270 px`), bottom `35%` (`~670 px`), and outer `6%` (`~65 px` each side) so Instagram overlays do not cover them.
-- **Audio:** Subtle upbeat instrumental holiday or modern lo-fi track from Meta's Commercial Music Library (CML) or licensed royalty-free audio (business-account compliant).
-- **Storyboard:**
-  - **0-3s (Hook):** Dark SaaS background with subtle gold shimmer. Animated text: `Wrapping up 2026 at carsharingwhitelabel.com`
-  - **3-6s (Milestone Stat):** Pop-in counter cards: `2 Clients Onboarded` + `2 More In Progress`
-  - **6-9s (Product B-Roll):** 3-second clip from `videos/calendar-blocking_compressed.mp4` or `videos/calendar-pricing_compressed.mp4` with overlay text: `White-label web + mobile car-sharing apps`
-  - **9-12s (Holiday Sign-off + CTA):** `Merry Christmas & Happy New Year 2027` / `Launch your fleet in 2027 -> link in bio` / `@carsharingwhitelabel`
-- **Cover frame:** Export a clean frame from the 3-6s milestone card (or the Option B graphic) with key text centered in the `3:4` (`1080 x 1440 px`) profile grid crop.
+- **Selected export (local, gitignored):** `reels/reel-1-friendly-warm.mp4` (regenerate locally with `python3 marketing/campaigns/2026-12-24-holiday-client-milestone/generate_reels.py`).
+- **Tone & layout:** Friendly / warm holiday theme (deep plum, amber gold, coral glow), full-height stacked rounded bento cards (~72% vertical fill), `circleopen` transitions, and zero-jitter 30 fps text slides.
+- **Canvas & export:** `1080 x 1920 px` (9:16 vertical), 30 fps CFR, MP4 (H.264), AAC stereo audio (`48 kHz`, `128 kbps`), no third-party watermarks.
+- **Audio:** Includes a gentle synthesized warm ambient chord pad; can also be muted in-app and paired with a track from Meta's Commercial Music Library (CML).
+- **Storyboard (selected warm variant):**
+  - **0-3s (Hook):** `2026 HOLIDAY CHEER` / `What a Year 2026 Has Been!` / `2 Live + 2 On The Way ->`
+  - **3-6s (Milestone Bento):** Full-height stacked cards: `2 Clients Onboarded` + `2 More In Progress` with progress bar
+  - **6-9s (Product B-Roll):** Tall `904 x 680 px` clip from `videos/calendar-blocking_compressed.mp4` framed with `Launch Your Fleet In Weeks!` and `Web + iOS + Android`
+  - **9-12s (Holiday Sign-off + CTA):** `Merry Christmas & Happy 2027!` / `Come build with us -> link in bio` / `@carsharingwhitelabel`
+- **Cover frame:** Export a clean frame from the 3-6s milestone card with key text centered in the `3:4` (`1080 x 1440 px`) profile grid crop.
 
 ## Ready-to-Post Captions
 
