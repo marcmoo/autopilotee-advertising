@@ -2,6 +2,11 @@
 
 Advertising/media support repo for Autopilotee assets, prompts, and demo videos.
 
+## Official Brand Channels
+
+- **Website:** `https://carsharingwhitelabel.com`
+- **Instagram:** `https://www.instagram.com/carsharingwhitelabel/` (`@carsharingwhitelabel`)
+
 ## Repository Guidance
 
 - Keep source prompts, message logs, and intentionally shared media assets organized by purpose.

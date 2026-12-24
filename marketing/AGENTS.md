@@ -2,6 +2,12 @@
 
 Marketing strategy, automation prompts, task definitions, and reusable channel copy for **carsharingwhitelabel.com**.
 
+## Official Channels
+
+- **Website:** `https://carsharingwhitelabel.com`
+- **Instagram:** `https://www.instagram.com/carsharingwhitelabel/` (`@carsharingwhitelabel`)
+- **Demo CTA (Calendly):** `https://calendly.com/jidosoju/30min`
+
 ## Marketing Asset Rules
 
 - This repo is the source of truth for **carsharingwhitelabel.com** marketing assets and automation prompts. Do not duplicate campaign assets into product repos unless a specific implementation needs a copy.
@@ -9,7 +15,7 @@ Marketing strategy, automation prompts, task definitions, and reusable channel c
 - `marketing/planning/saas-marketing-gtm.md` is the bilingual SaaS marketing and monetization strategy for positioning `autopilotee-cars` + `autopiloteeFlutter` as the **carsharingwhitelabel.com** white-label rental SaaS.
 - `marketing/agent-brief/agent-operating-brief.md` is the machine-readable operating brief for Hermes (Gemma 12B) and OpenClaw.
 - `marketing/agent-brief/tasks/*.yaml` defines scheduled automation tasks for enrichment, scraping, classification, generation, distribution, and reply tracking.
-- `marketing/agent-brief/templates/*.md` contains reusable channel copy for cold email, Reddit, Facebook groups, X/Twitter, LinkedIn, DMs, and blog/SEO outlines.
+- `marketing/agent-brief/templates/*.md` contains reusable channel copy for cold email, Reddit, Facebook groups, X/Twitter, LinkedIn, Instagram, DMs, and blog/SEO outlines.
 
 ## Marketing Automation Operating Rules
 
