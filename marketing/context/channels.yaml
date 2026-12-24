@@ -1,0 +1,70 @@
+# Active channels, warm-up rules, caps, and stop conditions.
+# Parsed by marketing/skills/account-health/scripts/check_health.py (keep valid JSON-compatible YAML or simple key: value blocks).
+
+warm_up:
+  week_1_multiplier: 0.3
+  weekly_increment: 0.2
+  max_multiplier: 1.0
+
+frequency_caps:
+  max_touches_per_lead_per_30_days: 3
+  suppress_opt_outs: true
+
+stop_conditions:
+  bounce_rate_pct: 5.0
+  complaint_rate_pct: 0.3
+  block_rate_pct: 30.0
+
+channels:
+  email:
+    enabled: true
+    base_daily_cap: 30
+    ramp_cap_max: 100
+    approval_required: true
+    utm_source: cold_email
+    utm_medium: email
+    compliance:
+      - real_sender_identity
+      - physical_mailing_address
+      - one_click_unsubscribe
+      - b2b_business_addresses_only
+  reddit:
+    enabled: true
+    base_daily_cap: 3
+    approval_required: true
+    draft_ttl_hours: 24
+    utm_source: reddit
+    utm_medium: community
+  facebook:
+    enabled: true
+    base_daily_cap: 3
+    approval_required: true
+    draft_ttl_hours: 24
+    utm_source: facebook
+    utm_medium: community
+  x:
+    enabled: true
+    base_daily_cap: 8
+    approval_required: true
+    draft_ttl_hours: 24
+    utm_source: x
+    utm_medium: social
+  threads:
+    enabled: true
+    base_daily_cap: 5
+    approval_required: true
+    draft_ttl_hours: 24
+    utm_source: threads
+    utm_medium: social
+  linkedin:
+    enabled: true
+    base_daily_cap: 10
+    approval_required: true
+    utm_source: linkedin
+    utm_medium: social
+  dm:
+    enabled: true
+    base_daily_cap: 15
+    approval_required: true
+    utm_source: direct_dm
+    utm_medium: dm

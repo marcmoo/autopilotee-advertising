@@ -1,0 +1,74 @@
+# Daily scheduled runs (Phase 1 active).
+# All times are local operator timezone unless configured otherwise in the scheduler.
+
+cadence: daily
+phase: 1
+
+jobs:
+  - id: analytics-digest
+    status: active
+    cron: "0 8 * * *"
+    skill: marketing/skills/analytics-digest/SKILL.md
+    command: "python3 marketing/skills/analytics-digest/scripts/build_digest.py"
+    owner: brain
+    human_gate: none
+    output: marketing/state/metrics/YYYY-MM-DD-digest.md
+
+  - id: account-health-preflight
+    status: active
+    cron: "30 8 * * 1-5"
+    skill: marketing/skills/account-health/SKILL.md
+    command: "python3 marketing/skills/account-health/scripts/check_health.py check"
+    owner: hands
+    human_gate: alert_on_trip
+    output: marketing/state/account-health.json
+
+  - id: buyer-radar-scan
+    status: active
+    cron: "0 9 * * 1-5"
+    skill: marketing/skills/buyer-radar/SKILL.md
+    owner: brain+hands
+    human_gate: required_before_post
+    output: marketing/queue/pending/
+
+  - id: outbound-enrich-and-draft
+    status: active
+    cron: "30 9 * * 1-5"
+    skill: marketing/skills/outbound-pipeline/SKILL.md
+    legacy_tasks:
+      - marketing/agent-brief/tasks/01-enrich-leads.yaml
+      - marketing/agent-brief/tasks/03-classify-and-generate.yaml
+    owner: brain+hands
+    human_gate: required_before_send
+    output: marketing/queue/pending/
+
+  - id: human-triage-window
+    status: manual
+    cron: "0 11 * * 1-5"
+    description: "10 to 15 minute review of marketing/queue/pending/ -> move to approved/ or rejected/."
+    pre_command: "python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py expire-stale"
+    owner: human
+
+  - id: outbound-distribute-approved
+    status: active
+    cron: "0 13 * * 1-5"
+    skill: marketing/skills/outbound-pipeline/SKILL.md
+    legacy_tasks:
+      - marketing/agent-brief/tasks/04-distribute.yaml
+    pre_commands:
+      - "python3 marketing/skills/account-health/scripts/check_health.py check"
+      - "python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py validate --scope approved"
+      - "python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py list-ready --json"
+    owner: hands
+    human_gate: pre_approved_only
+    output: marketing/queue/published/
+
+  - id: outbound-track-and-reply
+    status: active
+    cron: "0 16 * * 1-5"
+    skill: marketing/skills/outbound-pipeline/SKILL.md
+    legacy_tasks:
+      - marketing/agent-brief/tasks/05-track-and-reply.yaml
+    owner: brain+hands
+    human_gate: required_for_replies
+    output: marketing/queue/pending/replies/

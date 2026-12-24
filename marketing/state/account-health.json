@@ -1,0 +1,96 @@
+{
+  "updated_at": "2026-12-24T08:30:00Z",
+  "channels": {
+    "email": {
+      "enabled": true,
+      "warm_up_week": 1,
+      "base_daily_cap": 30,
+      "effective_daily_cap": 9,
+      "sent_today": 0,
+      "sends_7d": 0,
+      "bounces_7d": 0,
+      "complaints_7d": 0,
+      "blocks_7d": 0,
+      "attempts_7d": 0,
+      "disabled_reason": null
+    },
+    "reddit": {
+      "enabled": true,
+      "warm_up_week": 1,
+      "base_daily_cap": 3,
+      "effective_daily_cap": 1,
+      "sent_today": 0,
+      "sends_7d": 0,
+      "bounces_7d": 0,
+      "complaints_7d": 0,
+      "blocks_7d": 0,
+      "attempts_7d": 0,
+      "disabled_reason": null
+    },
+    "facebook": {
+      "enabled": true,
+      "warm_up_week": 1,
+      "base_daily_cap": 3,
+      "effective_daily_cap": 1,
+      "sent_today": 0,
+      "sends_7d": 0,
+      "bounces_7d": 0,
+      "complaints_7d": 0,
+      "blocks_7d": 0,
+      "attempts_7d": 0,
+      "disabled_reason": null
+    },
+    "x": {
+      "enabled": true,
+      "warm_up_week": 1,
+      "base_daily_cap": 8,
+      "effective_daily_cap": 2,
+      "sent_today": 0,
+      "sends_7d": 0,
+      "bounces_7d": 0,
+      "complaints_7d": 0,
+      "blocks_7d": 0,
+      "attempts_7d": 0,
+      "disabled_reason": null
+    },
+    "threads": {
+      "enabled": true,
+      "warm_up_week": 1,
+      "base_daily_cap": 5,
+      "effective_daily_cap": 2,
+      "sent_today": 0,
+      "sends_7d": 0,
+      "bounces_7d": 0,
+      "complaints_7d": 0,
+      "blocks_7d": 0,
+      "attempts_7d": 0,
+      "disabled_reason": null
+    },
+    "linkedin": {
+      "enabled": true,
+      "warm_up_week": 1,
+      "base_daily_cap": 10,
+      "effective_daily_cap": 3,
+      "sent_today": 0,
+      "sends_7d": 0,
+      "bounces_7d": 0,
+      "complaints_7d": 0,
+      "blocks_7d": 0,
+      "attempts_7d": 0,
+      "disabled_reason": null
+    },
+    "dm": {
+      "enabled": true,
+      "warm_up_week": 1,
+      "base_daily_cap": 15,
+      "effective_daily_cap": 4,
+      "sent_today": 0,
+      "sends_7d": 0,
+      "bounces_7d": 0,
+      "complaints_7d": 0,
+      "blocks_7d": 0,
+      "attempts_7d": 0,
+      "disabled_reason": null
+    }
+  }
+}
