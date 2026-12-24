@@ -48,6 +48,18 @@ Carousels hold attention longer on Instagram and let you separate the milestone 
 - **Divider line + Holiday sign-off:** `Merry Christmas & Happy New Year 2027 from the carsharingwhitelabel.com team`
 - **Bottom handle:** `@carsharingwhitelabel`
 
+### Option C: 12-Second Instagram Reel (Recommended for non-follower reach)
+
+- **Canvas size:** `1080 x 1920 px` (9:16 vertical), 30 fps, MP4 (H.264).
+- **Safe zone:** Keep all text and stat cards inside the center `1080 x 1350 px` region so Instagram's right-side action buttons and bottom caption overlay do not cover them.
+- **Audio:** Subtle upbeat instrumental holiday or modern lo-fi track (or trending Instagram audio added in-app at low volume).
+- **Storyboard:**
+  - **0-3s (Hook):** Dark SaaS background with subtle gold shimmer. Animated text: `Wrapping up 2026 at carsharingwhitelabel.com`
+  - **3-6s (Milestone Stat):** Pop-in counter cards: `2 Clients Onboarded` + `2 More In Progress`
+  - **6-9s (Product B-Roll):** 3-second clip from `videos/calendar-blocking_compressed.mp4` or `videos/calendar-pricing_compressed.mp4` with overlay text: `White-label web + mobile car-sharing apps`
+  - **9-12s (Holiday Sign-off + CTA):** `Merry Christmas & Happy New Year 2027` / `Launch your fleet in 2027 -> link in bio` / `@carsharingwhitelabel`
+- **Cover frame:** Export a clean frame from the 3-6s milestone card (or the Option B graphic) with key text centered in the `1080 x 1080 px` grid crop.
+
 ### Ready-to-Post Captions
 
 **Caption 1 (Warm + Direct):**
