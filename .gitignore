@@ -1,5 +1,9 @@
 .DS_Store
 __pycache__/
 *.pyc
+.cursor/
+.claude/
+.codex/
+.gemini/
 marketing/state/logs/*.jsonl
 marketing/state/logs/*.log

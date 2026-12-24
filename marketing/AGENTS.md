@@ -9,7 +9,7 @@ Marketing strategy, automation prompts, task definitions, and reusable channel c
 - `marketing/planning/saas-marketing-gtm.md` is the bilingual SaaS marketing and monetization strategy for positioning `autopilotee-cars` + `autopiloteeFlutter` as the **carsharingwhitelabel.com** white-label rental SaaS.
 - `marketing/planning/phase-2-3-roadmap.md` tracks the bare plan for Phase 2 (CRO, SEO/GEO audits, blog writer, context refresh) and Phase 3 (CMO planner, media factory).
 - `marketing/context/` holds shared machine-readable context (`product-brief.md`, `icp-and-voice.md`, `competitors.md`, `channels.yaml`, `sources.yaml`) read by all skills.
-- `marketing/skills/` holds executable Phase 1 skills (`account-health`, `buyer-radar`, `outbound-pipeline`, `analytics-digest`) with stdlib Python scripts and unit tests (`test_phase1_scripts.py`).
+- `marketing/skills/` holds executable Phase 1 skills (`account-health`, `buyer-radar`, `outbound-pipeline`, `analytics-digest`) with stdlib Python scripts and unit tests (`test_phase1_scripts.py`). Keep shared skills in repo-owned `marketing/skills/` (never commit harness-specific directories or symlinks such as `.cursor/`, `.claude/`, `.codex/`, or `.gemini/`).
 - `marketing/schedules/` defines daily, weekly, and monthly scheduled skill runs (`daily.yaml`, `weekly.yaml`, `monthly.yaml`).
 - `marketing/queue/` is the file-based approval workflow (`pending/`, `approved/`, `published/`, `rejected/`). Agents only write to `pending/` and only execute from `approved/`.
 - `marketing/state/` tracks operational state (`account-health.json`, `utm-links.csv`, `growth-plan.md`, `metrics/`, and gitignored raw `logs/*.jsonl`).

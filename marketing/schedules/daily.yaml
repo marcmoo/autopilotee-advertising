@@ -1,5 +1,6 @@
 # Daily scheduled runs (Phase 1 active).
 # All times are local operator timezone unless configured otherwise in the scheduler.
+# owner values: brain (Hermes / Gemma 12B) | hands (OpenClaw) | human.
 
 cadence: daily
 phase: 1
