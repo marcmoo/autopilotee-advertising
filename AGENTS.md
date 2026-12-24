@@ -6,6 +6,7 @@ Advertising/media support repo for Autopilotee assets, prompts, and demo videos.
 
 - Keep source prompts, message logs, and intentionally shared media assets organized by purpose.
 - Do not commit OS metadata such as `.DS_Store`.
+- Do not commit harness-specific files or skill symlinks (for example `.cursor/`, `.claude/`, `.codex/`, `.gemini/`). Keep shared skills in repo-owned directories such as `emails/` or `marketing/`.
 - Large video files should be compressed before commit and named descriptively, for example `calendar-blocking_compressed.mp4`.
 - If adding generated exports, include the source or prompt that explains how to regenerate them when possible.
 
