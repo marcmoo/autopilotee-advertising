@@ -11,7 +11,7 @@ import datetime
 import os
 import re
 import tempfile
-from typing import Dict, List
+from typing import Dict, List, Optional, Set
 
 CSV_COLUMNS = [
     "Name",
@@ -78,14 +78,35 @@ def append_rows(path: str, rows: List[Dict[str, str]]) -> int:
     return len(combined)
 
 
-def format_stats(label: str, rows: List[Dict[str, str]]) -> str:
+def extract_unique_emails(rows: List[Dict[str, str]]) -> Set[str]:
+    """Return normalized lowercase unique email addresses from CSV rows."""
+    emails: Set[str] = set()
+    for row in rows:
+        raw = row.get("Email") or ""
+        for part in raw.replace(";", ",").split(","):
+            addr = part.strip().lower()
+            if "@" in addr:
+                emails.add(addr)
+    return emails
+
+
+def format_stats(
+    label: str,
+    rows: List[Dict[str, str]],
+    baseline_emails: Optional[Set[str]] = None,
+) -> str:
     total = len(rows)
     with_email = sum(1 for r in rows if r.get("Email"))
     with_phone = sum(1 for r in rows if r.get("Phone"))
     with_either = sum(1 for r in rows if r.get("Email") or r.get("Phone"))
+    unique_emails = extract_unique_emails(rows)
+    extra = f", Unique emails: {len(unique_emails)}"
+    if baseline_emails is not None:
+        new_unique = unique_emails - baseline_emails
+        extra += f", New unique vs baseline: {len(new_unique)}"
     return (
         f"{label}: {total} rows "
-        f"(Email: {with_email}, Phone: {with_phone}, Email or Phone: {with_either})"
+        f"(Email: {with_email}, Phone: {with_phone}, Email or Phone: {with_either}{extra})"
     )
 
 
@@ -110,6 +131,11 @@ def main() -> int:
         default="",
         help="Optional master CSV path (e.g. emails/p2p_car_rental_companies.csv) to append rows without dedupe.",
     )
+    parser.add_argument(
+        "--baseline-master",
+        default="",
+        help="Optional baseline CSV path to count new unique emails against (defaults to --append-master before appending).",
+    )
     args = parser.parse_args()
 
     try:
@@ -118,10 +144,15 @@ def main() -> int:
         raise SystemExit(str(exc))
 
     rows = load_rows(args.input)
+    baseline_path = args.baseline_master or args.append_master
+    baseline_emails: Optional[Set[str]] = None
+    if baseline_path and os.path.exists(baseline_path) and os.path.getsize(baseline_path) > 0:
+        baseline_emails = extract_unique_emails(load_rows(baseline_path))
+
     snapshot_path = os.path.join(args.runs_dir, f"car_rentals_{month}.csv")
     write_rows(snapshot_path, rows)
     print(f"Saved monthly snapshot -> {snapshot_path}")
-    print(format_stats("Monthly snapshot", rows))
+    print(format_stats("Monthly snapshot", rows, baseline_emails=baseline_emails))
 
     if args.append_master:
         total_master = append_rows(args.append_master, rows)

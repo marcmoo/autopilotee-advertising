@@ -406,7 +406,10 @@ def discover_overpass(
                 endpoint,
                 method="POST",
                 data=payload,
-                headers={"Content-Type": "application/x-www-form-urlencoded"},
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Accept": "application/json, */*",
+                },
                 timeout=timeout + 15,
             )
             return parse_overpass_elements(

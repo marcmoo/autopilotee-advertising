@@ -10,13 +10,16 @@ rate limiting, and writes atomic checkpoints so long runs can resume safely.
 """
 
 import argparse
+import concurrent.futures
 import csv
 import html
+import json
 import os
 import random
 import re
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -37,27 +40,47 @@ CSV_COLUMNS = [
 
 USER_AGENT = "AutopiloteeLeadCrawler/1.0 (+https://carsharingwhitelabel.com)"
 
-CONTACT_PATH_HINTS = (
+PRIMARY_CONTACT_HINTS = (
     "contact",
     "contact-us",
     "contactus",
-    "about",
-    "about-us",
+    "contactez",
+    "nous-contacter",
+    "kontakt",
+    "kontakt-os",
+    "contacto",
+    "contatti",
+    "impressum",
+    "support",
+    "customer-service",
+    "klantenservice",
     "location",
     "locations",
+    "branches",
+    "depots",
+    "about",
+    "about-us",
+    "over-ons",
+    "om-oss",
     "reservation",
     "reservations",
     "book",
     "faq",
-    "support",
     "help",
-    "contactez",
-    "nous-contacter",
-    "kontakt",
-    "impressum",
-    "contacto",
-    "contatti",
 )
+
+SECONDARY_LEGAL_HINTS = (
+    "legal",
+    "mentions-legales",
+    "datenschutz",
+    "aviso-legal",
+    "privacy",
+    "terms",
+    "condizioni",
+    "politica",
+)
+
+CONTACT_PATH_HINTS = PRIMARY_CONTACT_HINTS + SECONDARY_LEGAL_HINTS
 
 BLOCK_TAGS = {
     "p",
@@ -214,8 +237,43 @@ def is_parked_domain(host: str) -> bool:
     return False
 
 
+def decode_cfemail(encoded: str) -> str:
+    """Decode Cloudflare data-cfemail hex-obfuscated email strings."""
+    hex_str = (encoded or "").strip()
+    if len(hex_str) < 4 or len(hex_str) % 2 != 0:
+        return ""
+    try:
+        key = int(hex_str[:2], 16)
+        chars = [chr(int(hex_str[i : i + 2], 16) ^ key) for i in range(2, len(hex_str), 2)]
+        return "".join(chars)
+    except ValueError:
+        return ""
+
+
+def _walk_jsonld(node: object, emails: List[str], phones: List[str]) -> None:
+    """Recursively collect email and telephone values from parsed JSON-LD."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            low_k = str(k).lower()
+            if low_k == "email":
+                if isinstance(v, str):
+                    emails.append(v)
+                elif isinstance(v, list):
+                    emails.extend(item for item in v if isinstance(item, str))
+            elif low_k in ("telephone", "phone"):
+                if isinstance(v, str):
+                    phones.append(v)
+                elif isinstance(v, list):
+                    phones.extend(item for item in v if isinstance(item, str))
+            else:
+                _walk_jsonld(v, emails, phones)
+    elif isinstance(node, list):
+        for item in node:
+            _walk_jsonld(item, emails, phones)
+
+
 class PageExtractor(HTMLParser):
-    """Extract links, mailto/tel/sms hrefs, and block-separated visible text from HTML."""
+    """Extract links, mailto/tel/sms hrefs, Cloudflare emails, JSON-LD, and visible text."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -224,24 +282,45 @@ class PageExtractor(HTMLParser):
         self.sms_numbers: List[str] = []
         self.tel_numbers: List[str] = []
         self.text_chunks: List[str] = []
+        self.jsonld_blocks: List[str] = []
         self._skip_depth = 0
+        self._in_jsonld = False
+        self._jsonld_buf: List[str] = []
 
     def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
         low_tag = tag.lower()
-        if low_tag in ("script", "style", "svg"):
+        attr_map = {k.lower(): (v or "").strip() for k, v in attrs}
+
+        cf_encoded = attr_map.get("data-cfemail", "")
+        if cf_encoded:
+            decoded = decode_cfemail(cf_encoded)
+            if decoded:
+                self.mailto_emails.append(decoded)
+
+        if low_tag == "script":
+            self._skip_depth += 1
+            if "ld+json" in attr_map.get("type", "").lower():
+                self._in_jsonld = True
+                self._jsonld_buf = []
+            return
+        if low_tag in ("style", "svg"):
             self._skip_depth += 1
             return
         if low_tag in BLOCK_TAGS:
             self.text_chunks.append("\n")
         if low_tag == "a":
-            href = ""
-            for k, v in attrs:
-                if k.lower() == "href" and v:
-                    href = v.strip()
-                    break
+            # Prevent adjacent <a> elements (e.g. tel: followed by mailto:) from merging text.
+            self.text_chunks.append(" ")
+            href = attr_map.get("href", "")
             if not href:
                 return
             low_href = href.lower()
+            if "/cdn-cgi/l/email-protection#" in low_href:
+                encoded = href.split("#", 1)[1].split("?", 1)[0]
+                decoded = decode_cfemail(encoded)
+                if decoded:
+                    self.mailto_emails.append(decoded)
+                return
             if low_href.startswith("mailto:"):
                 raw_email = urllib.parse.unquote(href[7:].split("?")[0]).strip()
                 if raw_email:
@@ -267,13 +346,26 @@ class PageExtractor(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         low_tag = tag.lower()
-        if low_tag in ("script", "style", "svg") and self._skip_depth > 0:
+        if low_tag == "script":
+            if self._in_jsonld:
+                block = "".join(self._jsonld_buf).strip()
+                if block:
+                    self.jsonld_blocks.append(block)
+                self._in_jsonld = False
+                self._jsonld_buf = []
+            if self._skip_depth > 0:
+                self._skip_depth -= 1
+        elif low_tag in ("style", "svg") and self._skip_depth > 0:
             self._skip_depth -= 1
         elif low_tag in BLOCK_TAGS:
             self.text_chunks.append("\n")
+        elif low_tag == "a":
+            self.text_chunks.append(" ")
 
     def handle_data(self, data: str) -> None:
-        if self._skip_depth == 0 and data:
+        if self._in_jsonld and data:
+            self._jsonld_buf.append(data)
+        elif self._skip_depth == 0 and data:
             self.text_chunks.append(data)
 
 
@@ -287,7 +379,28 @@ def is_valid_email(email: str) -> bool:
         return False
     if any(e.endswith(ext) for ext in ASSET_EXTENSIONS):
         return False
-    if local.startswith(("noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon")):
+    if local.startswith(
+        (
+            "noreply",
+            "no-reply",
+            "donotreply",
+            "do-not-reply",
+            "mailer-daemon",
+            "dpo",
+            "privacy",
+            "gdpr",
+            "datenschutz",
+            "rgpd",
+            "abuse",
+            "dmca",
+            "postmaster",
+            "webmaster",
+            "hostmaster",
+        )
+    ):
+        return False
+    # Reject phone-number fragments glued to visible email text (e.g. "532-2030info@...")
+    if re.match(r"^\d{3,6}[-.]\d{3,4}[a-z]", local):
         return False
     for junk in JUNK_EMAIL_DOMAINS:
         if domain == junk or domain.endswith("." + junk):
@@ -308,17 +421,20 @@ def clean_email(raw: str) -> str:
     return cand if is_valid_email(cand) else ""
 
 
-def score_email(email: str, site_domain: str) -> Tuple[int, int, str]:
+def score_email(
+    email: str, site_domain: str, structured_emails: Optional[Set[str]] = None
+) -> Tuple[int, int, int, str]:
     """Lower tuple sorts first (higher priority)."""
     low = email.lower()
     local, domain = low.rsplit("@", 1)
     same_domain = 0 if (site_domain and (domain == site_domain or domain.endswith("." + site_domain))) else 1
+    is_structured = 0 if (structured_emails and low in structured_emails) else 1
     prefix_rank = 10
     for idx, pref in enumerate(PREFERRED_EMAIL_PREFIXES):
         if local == pref or local.startswith(pref):
             prefix_rank = idx
             break
-    return (same_domain, prefix_rank, low)
+    return (same_domain, is_structured, prefix_rank, low)
 
 
 def normalize_phone(raw: str) -> str:
@@ -347,8 +463,17 @@ def extract_contacts_from_html(
     parser.feed(page_html)
     visible_text = html.unescape("".join(parser.text_chunks))
 
+    jsonld_emails: List[str] = []
+    jsonld_phones: List[str] = []
+    for raw_block in parser.jsonld_blocks:
+        try:
+            parsed_ld = json.loads(raw_block)
+        except Exception:
+            continue
+        _walk_jsonld(parsed_ld, jsonld_emails, jsonld_phones)
+
     emails: List[str] = []
-    for raw in parser.mailto_emails:
+    for raw in parser.mailto_emails + jsonld_emails:
         for part in re.split(r"[,;]", raw):
             cleaned = clean_email(part)
             if cleaned:
@@ -373,7 +498,7 @@ def extract_contacts_from_html(
             sms_numbers.append(norm)
 
     tel_href_numbers: List[str] = []
-    for raw in parser.tel_numbers:
+    for raw in parser.tel_numbers + jsonld_phones:
         norm = normalize_phone(raw)
         if norm:
             tel_href_numbers.append(norm)
@@ -386,7 +511,8 @@ def extract_contacts_from_html(
 
     base_parsed = urllib.parse.urlparse(base_url)
     base_host = normalize_host(base_parsed.netloc)
-    contact_links: List[str] = []
+    primary_links: List[str] = []
+    secondary_links: List[str] = []
     seen_links: Set[str] = set()
     for href in parser.links:
         joined = urllib.parse.urljoin(base_url, href).split("#")[0]
@@ -396,36 +522,72 @@ def extract_contacts_from_html(
         if normalize_host(p.netloc) != base_host:
             continue
         low_path = p.path.lower()
-        if any(hint in low_path for hint in CONTACT_PATH_HINTS) and joined not in seen_links:
+        if joined in seen_links:
+            continue
+        if any(hint in low_path for hint in PRIMARY_CONTACT_HINTS):
             seen_links.add(joined)
-            contact_links.append(joined)
+            primary_links.append(joined)
+        elif any(hint in low_path for hint in SECONDARY_LEGAL_HINTS):
+            seen_links.add(joined)
+            secondary_links.append(joined)
 
-    return emails, sms_numbers, tel_href_numbers, tel_text_numbers, contact_links
+    return emails, sms_numbers, tel_href_numbers, tel_text_numbers, primary_links + secondary_links
 
 
 def build_candidate_start_urls(website: str) -> List[str]:
-    """Build ordered fallback start URLs (https, https://www., http)."""
+    """Build ordered fallback start URLs covering www/bare host and https/http."""
     w = (website or "").strip()
     if not w:
         return []
-    if re.match(r"^https?://", w, re.IGNORECASE):
-        parsed = urllib.parse.urlparse(w)
-        urls = [w]
-        if parsed.scheme.lower() == "https":
-            urls.append("http://" + w[8:])
-        return urls
-    host = w.split("/")[0].lower()
-    urls = ["https://" + w]
-    if not host.startswith("www."):
-        urls.append("https://www." + w)
-    urls.append("http://" + w)
+    raw = w if re.match(r"^https?://", w, re.IGNORECASE) else "https://" + w
+    parsed = urllib.parse.urlparse(raw)
+    netloc = parsed.netloc
+    path_q = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+    urls: List[str] = []
+
+    def add(u: str) -> None:
+        if u not in urls:
+            urls.append(u)
+
+    add(f"{parsed.scheme.lower()}://{netloc}{path_q}")
+    if parsed.scheme.lower() == "http":
+        add(f"https://{netloc}{path_q}")
+    if netloc.lower().startswith("www."):
+        bare = netloc[4:]
+        add(f"https://{bare}{path_q}")
+    else:
+        add(f"https://www.{netloc}{path_q}")
+    add(f"http://{netloc}{path_q}")
+    if netloc.lower().startswith("www."):
+        add(f"http://{netloc[4:]}{path_q}")
     return urls
 
 
 def wait_for_domain_slot(
-    host: str, delay: float, last_request_at: Dict[str, float]
+    host: str,
+    delay: float,
+    last_request_at: Dict[str, float],
+    state_lock: Optional[threading.Lock] = None,
 ) -> None:
-    """Enforce per-domain rate limiting across pages and rows."""
+    """Enforce thread-safe per-domain rate limiting across pages and rows."""
+    sleep_for = 0.0
+    if state_lock is not None:
+        with state_lock:
+            now = time.monotonic()
+            prev = last_request_at.get(host)
+            if prev is not None:
+                target = prev + delay + random.uniform(0.1, 0.5)
+                if now < target:
+                    sleep_for = target - now
+                    last_request_at[host] = target
+                else:
+                    last_request_at[host] = now
+            else:
+                last_request_at[host] = now
+        if sleep_for > 0:
+            time.sleep(sleep_for)
+        return
+
     prev = last_request_at.get(host)
     if prev is not None:
         target = delay + random.uniform(0.1, 0.5)
@@ -440,23 +602,36 @@ def can_fetch_url(
     robot_cache: Dict[str, Optional[urllib.robotparser.RobotFileParser]],
     delay: float,
     last_request_at: Dict[str, float],
+    state_lock: Optional[threading.Lock] = None,
 ) -> bool:
     parsed = urllib.parse.urlparse(url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
     host = normalize_host(parsed.netloc)
-    if origin not in robot_cache:
+    if state_lock is not None:
+        with state_lock:
+            cached = origin in robot_cache
+            rp = robot_cache.get(origin)
+    else:
+        cached = origin in robot_cache
+        rp = robot_cache.get(origin)
+
+    if not cached:
         rp = urllib.robotparser.RobotFileParser()
         rp.set_url(f"{origin}/robots.txt")
         try:
-            wait_for_domain_slot(host, delay, last_request_at)
+            wait_for_domain_slot(host, delay, last_request_at, state_lock=state_lock)
             req = urllib.request.Request(f"{origin}/robots.txt", headers={"User-Agent": USER_AGENT})
             with urllib.request.urlopen(req, timeout=8) as resp:
                 lines = resp.read(200_000).decode("utf-8", errors="replace").splitlines()
                 rp.parse(lines)
-            robot_cache[origin] = rp
         except Exception:
-            robot_cache[origin] = None
-    rp = robot_cache[origin]
+            rp = None
+        if state_lock is not None:
+            with state_lock:
+                robot_cache[origin] = rp
+        else:
+            robot_cache[origin] = rp
+
     if rp is None:
         return True
     try:
@@ -491,6 +666,7 @@ def crawl_company(
     respect_robots: bool,
     robot_cache: Dict[str, Optional[urllib.robotparser.RobotFileParser]],
     last_request_at: Dict[str, float],
+    state_lock: Optional[threading.Lock] = None,
 ) -> Tuple[str, str]:
     """Crawl a company website and return (best_email, best_phone_or_sms)."""
     start_urls = build_candidate_start_urls(website)
@@ -505,14 +681,16 @@ def crawl_company(
     found_tel_href: List[str] = []
     found_tel_text: List[str] = []
 
-    # Try fallback start URLs (https -> https://www. -> http) until one succeeds
+    # Try fallback start URLs (https -> bare/www -> http) until one succeeds
     first_final_url = ""
     first_html = ""
     for candidate in start_urls:
-        if respect_robots and not can_fetch_url(candidate, robot_cache, delay, last_request_at):
+        if respect_robots and not can_fetch_url(
+            candidate, robot_cache, delay, last_request_at, state_lock=state_lock
+        ):
             continue
         host = normalize_host(urllib.parse.urlparse(candidate).netloc)
-        wait_for_domain_slot(host, delay, last_request_at)
+        wait_for_domain_slot(host, delay, last_request_at, state_lock=state_lock)
         try:
             first_final_url, first_html = fetch_html(candidate, timeout=timeout)
             visited.add(candidate)
@@ -542,7 +720,7 @@ def crawl_company(
             queue.append(link)
     if not next_links:
         p = urllib.parse.urlparse(first_final_url)
-        for fallback_path in ("/contact", "/contact-us"):
+        for fallback_path in ("/contact", "/contact-us", "/impressum", "/about"):
             fb_url = f"{p.scheme}://{p.netloc}{fallback_path}"
             if fb_url not in visited:
                 queue.append(fb_url)
@@ -554,11 +732,13 @@ def crawl_company(
         url = queue.pop(0)
         if url in visited:
             continue
-        if respect_robots and not can_fetch_url(url, robot_cache, delay, last_request_at):
+        if respect_robots and not can_fetch_url(
+            url, robot_cache, delay, last_request_at, state_lock=state_lock
+        ):
             continue
         visited.add(url)
         host = normalize_host(urllib.parse.urlparse(url).netloc)
-        wait_for_domain_slot(host, delay, last_request_at)
+        wait_for_domain_slot(host, delay, last_request_at, state_lock=state_lock)
         try:
             final_url, page_html = fetch_html(url, timeout=timeout)
         except Exception:
@@ -573,6 +753,19 @@ def crawl_company(
         emails, sms_nums, tel_hrefs, tel_texts, more_links = extract_contacts_from_html(
             page_html, final_url
         )
+        # On legal/privacy pages, only keep same-domain emails so regulator addresses
+        # (e.g. cnpd.pt, aepd.es, ico.org.uk) linked in privacy notices are ignored.
+        low_final_path = urllib.parse.urlparse(final_url).path.lower()
+        is_legal_only = any(h in low_final_path for h in SECONDARY_LEGAL_HINTS) and not any(
+            h in low_final_path for h in PRIMARY_CONTACT_HINTS
+        )
+        if is_legal_only and site_domain:
+            emails = [
+                e
+                for e in emails
+                if e.lower().rsplit("@", 1)[-1] == site_domain
+                or e.lower().rsplit("@", 1)[-1].endswith("." + site_domain)
+            ]
         found_emails.extend(emails)
         found_sms.extend(sms_nums)
         found_tel_href.extend(tel_hrefs)
@@ -655,6 +848,12 @@ def main() -> int:
         help="Re-crawl rows even if Email and Phone are already populated.",
     )
     parser.add_argument(
+        "--workers",
+        type=int,
+        default=4,
+        help="Concurrent domain workers (default: 4; per-domain delay still enforced).",
+    )
+    parser.add_argument(
         "--ignore-robots",
         action="store_true",
         help="Skip robots.txt checks (not recommended).",
@@ -664,50 +863,87 @@ def main() -> int:
     rows = load_csv(args.input)
     robot_cache: Dict[str, Optional[urllib.robotparser.RobotFileParser]] = {}
     last_request_at: Dict[str, float] = {}
+    state_lock = threading.Lock()
     domain_cache: Dict[str, Tuple[str, str]] = {}
+
+    # Collect unique websites needing a crawl while preserving row assignments.
+    pending_by_key: Dict[str, List[Dict[str, str]]] = {}
+    ordered_keys: List[Tuple[str, str, str]] = []
+    for row in rows:
+        website = (row.get("Website") or "").strip()
+        if not website:
+            continue
+        has_email = bool((row.get("Email") or "").strip())
+        has_phone = bool((row.get("Phone") or "").strip())
+        if not args.force and has_email and has_phone:
+            continue
+        cache_key = website.lower().rstrip("/")
+        if cache_key not in pending_by_key:
+            if args.limit and len(ordered_keys) >= args.limit:
+                continue
+            pending_by_key[cache_key] = []
+            ordered_keys.append((cache_key, website, row.get("Name", "")))
+        pending_by_key[cache_key].append(row)
+
     crawled = 0
     new_emails = 0
     new_phones = 0
+    workers = max(1, args.workers)
+
+    def _run_one(item: Tuple[int, str, str, str]) -> Tuple[int, str, str, str, str]:
+        idx, key, website, name = item
+        print(f"[{idx}/{len(ordered_keys)}] Crawling {website} ({name})...", file=sys.stderr)
+        email, phone = crawl_company(
+            website=website,
+            max_pages=args.max_pages,
+            delay=args.delay,
+            timeout=args.timeout,
+            respect_robots=not args.ignore_robots,
+            robot_cache=robot_cache,
+            last_request_at=last_request_at,
+            state_lock=state_lock,
+        )
+        return idx, key, website, email, phone
+
+    work_items = [(i + 1, k, w, n) for i, (k, w, n) in enumerate(ordered_keys)]
 
     try:
-        for row in rows:
-            website = (row.get("Website") or "").strip()
-            if not website:
-                continue
-            has_email = bool((row.get("Email") or "").strip())
-            has_phone = bool((row.get("Phone") or "").strip())
-            if not args.force and has_email and has_phone:
-                continue
-            if args.limit and crawled >= args.limit:
-                break
-
-            cache_key = website.lower().rstrip("/")
-            if cache_key in domain_cache:
-                email, phone = domain_cache[cache_key]
-            else:
+        if workers == 1:
+            results_iter = (_run_one(item) for item in work_items)
+            for _, key, _, email, phone in results_iter:
+                domain_cache[key] = (email, phone)
                 crawled += 1
-                print(f"[{crawled}] Crawling {website} ({row.get('Name', '')})...", file=sys.stderr)
-                email, phone = crawl_company(
-                    website=website,
-                    max_pages=args.max_pages,
-                    delay=args.delay,
-                    timeout=args.timeout,
-                    respect_robots=not args.ignore_robots,
-                    robot_cache=robot_cache,
-                    last_request_at=last_request_at,
-                )
-                domain_cache[cache_key] = (email, phone)
-
-            if email and (args.force or not has_email):
-                row["Email"] = email
-                new_emails += 1
-            if phone and (args.force or not has_phone):
-                row["Phone"] = phone
-                new_phones += 1
-
-            if args.checkpoint_every and crawled > 0 and crawled % args.checkpoint_every == 0:
-                save_csv(args.output, rows)
-                print(f"[checkpoint] Saved progress at {crawled} crawled rows.", file=sys.stderr)
+                for row in pending_by_key[key]:
+                    has_email = bool((row.get("Email") or "").strip())
+                    has_phone = bool((row.get("Phone") or "").strip())
+                    if email and (args.force or not has_email):
+                        row["Email"] = email
+                        new_emails += 1
+                    if phone and (args.force or not has_phone):
+                        row["Phone"] = phone
+                        new_phones += 1
+                if args.checkpoint_every and crawled % args.checkpoint_every == 0:
+                    save_csv(args.output, rows)
+                    print(f"[checkpoint] Saved progress at {crawled} crawled websites.", file=sys.stderr)
+        else:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                futures = [pool.submit(_run_one, item) for item in work_items]
+                for fut in concurrent.futures.as_completed(futures):
+                    _, key, _, email, phone = fut.result()
+                    domain_cache[key] = (email, phone)
+                    crawled += 1
+                    for row in pending_by_key[key]:
+                        has_email = bool((row.get("Email") or "").strip())
+                        has_phone = bool((row.get("Phone") or "").strip())
+                        if email and (args.force or not has_email):
+                            row["Email"] = email
+                            new_emails += 1
+                        if phone and (args.force or not has_phone):
+                            row["Phone"] = phone
+                            new_phones += 1
+                    if args.checkpoint_every and crawled % args.checkpoint_every == 0:
+                        save_csv(args.output, rows)
+                        print(f"[checkpoint] Saved progress at {crawled} crawled websites.", file=sys.stderr)
     except KeyboardInterrupt:
         save_csv(args.output, rows)
         print(
