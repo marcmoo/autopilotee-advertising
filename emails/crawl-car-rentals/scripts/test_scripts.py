@@ -180,6 +180,51 @@ class TestCrawlContacts(unittest.TestCase):
         self.assertNotIn("(310) 555-0142 24", sms_nums)
         self.assertNotIn("(310) 555-0142 24", tel_texts)
 
+    def test_jsonld_cfemail_and_candidate_urls(self):
+        # Encode info@demo.io with XOR key 0x2a
+        key = 0x2A
+        encoded = f"{key:02x}" + "".join(f"{ord(c) ^ key:02x}" for c in "info@demo.io")
+        sample_html = f"""
+        <html><head>
+          <script type="application/ld+json">
+            {{"@type": "AutoRental", "email": "reservations@demo.io", "telephone": "+1-310-555-0188"}}
+          </script>
+        </head><body>
+          <a href="/privacy-policy">Privacy</a>
+          <a href="/contact">Contact</a>
+          <span class="__cf_email__" data-cfemail="{encoded}">[email protected]</span>
+        </body></html>
+        """
+        emails, _, tel_hrefs, _, links = crawl_contacts.extract_contacts_from_html(
+            sample_html, "https://demo.io/"
+        )
+        self.assertIn("reservations@demo.io", emails)
+        self.assertIn("info@demo.io", emails)
+        self.assertIn("+1-310-555-0188", tel_hrefs)
+        # Primary contact link should be prioritized before legal/privacy link
+        self.assertEqual(links, ["https://demo.io/contact", "https://demo.io/privacy-policy"])
+
+        # Candidate start URLs should try bare domain fallback when www. is passed
+        urls = crawl_contacts.build_candidate_start_urls("https://www.demo.io")
+        self.assertIn("https://demo.io", urls)
+        self.assertEqual(urls[0], "https://www.demo.io")
+
+    def test_adjacent_links_and_compliance_email_filters(self):
+        sample_html = """
+        <html><body>
+          <a href="tel:532-2030">532-2030</a><a href="mailto:hello@localrides.com">hello@localrides.com</a>
+          <p>Contact 40678-222kontakt@demo.de or privacyofficer@localrides.com or dpo@localrides.com</p>
+        </body></html>
+        """
+        emails, _, _, _, _ = crawl_contacts.extract_contacts_from_html(
+            sample_html, "https://localrides.com/"
+        )
+        self.assertIn("hello@localrides.com", emails)
+        self.assertNotIn("532-2030hello@localrides.com", emails)
+        self.assertNotIn("40678-222kontakt@demo.de", emails)
+        self.assertNotIn("privacyofficer@localrides.com", emails)
+        self.assertNotIn("dpo@localrides.com", emails)
+
 
 class TestRecordMonthly(unittest.TestCase):
     def test_monthly_snapshot_bom_lf_and_month_validation(self):
@@ -224,6 +269,23 @@ class TestRecordMonthly(unittest.TestCase):
             # Confirm crawl_contacts.load_csv also handles BOM cleanly
             crawl_loaded = crawl_contacts.load_csv(bom_in)
             self.assertEqual(crawl_loaded[0]["Name"], "Island Drive")
+
+            # Verify unique email delta stats against baseline
+            baseline = record_monthly.extract_unique_emails(loaded)
+            batch = loaded + [
+                {
+                    "Name": "Harbor Cars",
+                    "Website": "harborcars.ca",
+                    "Phone": "",
+                    "Email": "hello@harborcars.ca",
+                    "Location": "Halifax, NS, CA",
+                    "Category": "Independent Local",
+                    "Description": "Local rentals",
+                }
+            ]
+            stats = record_monthly.format_stats("Batch", batch, baseline_emails=baseline)
+            self.assertIn("Unique emails: 2", stats)
+            self.assertIn("New unique vs baseline: 1", stats)
 
 
 if __name__ == "__main__":

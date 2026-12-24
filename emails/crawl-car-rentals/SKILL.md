@@ -67,9 +67,12 @@ python3 emails/crawl-car-rentals/scripts/discover_companies.py \
   --output emails/runs/discovered_2026-12.csv
 ```
 
-**Option C: Agent web search fallback**
+**Option C: Agent web search fallback (recommended when Overpass is degraded or no Search API key is set)**
 
-When no search API key is set and deeper coverage than Overpass is needed, run `search_web` using the query templates in [regions_and_queries.md](references/regions_and_queries.md) and write rows in the 7-column CSV format.
+Public Overpass mirrors frequently return HTTP 406 or 504 timeouts. If an initial region test fails on Overpass and no search API key is configured, switch immediately to `search_web` rather than waiting on retries across countries:
+- Run parallel metro/city queries using the templates in [regions_and_queries.md](references/regions_and_queries.md), excluding both global chains and P2P marketplaces (`-turo -getaround -snappcar -hertz -avis -enterprise -budget -sixt -europcar`).
+- Expect roughly a 50-65% email extraction rate per website. To hit a target like 100 new unique emails vs the previous master CSV, discover ~180-220 distinct independent domains (avoiding domains already present with emails in `emails/p2p_car_rental_companies.csv`).
+- Write discovered companies in the 7-column CSV format before running `crawl_contacts.py`.
 
 ### Step 2: Crawl websites for Email and Phone/SMS
 
@@ -79,21 +82,24 @@ Enrich a newly discovered CSV (or enrich missing contacts in `emails/p2p_car_ren
 python3 emails/crawl-car-rentals/scripts/crawl_contacts.py \
   --input emails/runs/discovered_2026-12.csv \
   --output emails/runs/enriched_2026-12.csv \
-  --delay 1.5 \
+  --delay 1.0 \
+  --timeout 10 \
   --max-pages 5 \
+  --workers 4 \
   --checkpoint-every 20
 ```
 
 Crawler behavior:
-- Respects `robots.txt` by default and applies per-domain delay with jitter.
-- Visits the homepage plus up to `--max-pages` internal links matching contact, about, location, or reservation paths (English and European languages).
-- Extracts `mailto:` links, visible emails, and `[at]`/`(at)` obfuscated emails while filtering out noreply, asset filenames, and platform noise (`wixpress.com`, `sentry.io`, `example.com`).
-- Extracts `sms:` links, "Text us"/"SMS"/WhatsApp numbers, `tel:` links, and US/CA/AU/UK/EU phone patterns into `Phone`.
+- Respects `robots.txt` by default and applies thread-safe per-domain delay with jitter across `--workers` concurrent domain workers.
+- Automatically falls back across `https://`, `https://www.` / bare domain, and `http://` start URLs.
+- Visits the homepage plus up to `--max-pages` internal links, prioritizing primary contact/about/impressum/branch paths before legal/privacy fallback pages (`mentions-legales`, `datenschutz`, `aviso-legal`, `privacy`, `terms`).
+- Extracts `mailto:` links, JSON-LD (`application/ld+json`) `email`/`telephone` fields, Cloudflare `data-cfemail` obfuscated links, visible emails, and `[at]`/`(at)` obfuscated emails while filtering out noreply, compliance-only mailboxes (`dpo@`, `privacy@`, `gdpr@`, `datenschutz@`), phone-glued text fragments, asset filenames, and platform noise (`wixpress.com`, `sentry.io`, `example.com`).
+- Extracts `sms:` links, "Text us"/"SMS"/WhatsApp numbers, `tel:` links, JSON-LD `telephone`, and US/CA/AU/UK/EU phone patterns into `Phone`.
 - Only fills empty `Email` or `Phone` fields unless `--force` is passed.
 
 ### Step 3: Record monthly CSV
 
-Write the validated monthly snapshot under `emails/runs/car_rentals_YYYY-MM.csv` and optionally append to `emails/p2p_car_rental_companies.csv` (without deduplicating):
+Write the validated monthly snapshot under `emails/runs/car_rentals_YYYY-MM.csv` and optionally append to `emails/p2p_car_rental_companies.csv` (without deduplicating). `record_monthly.py` automatically reports total unique emails and new unique emails compared to the baseline master CSV before appending:
 
 ```bash
 python3 emails/crawl-car-rentals/scripts/record_monthly.py \
@@ -102,7 +108,9 @@ python3 emails/crawl-car-rentals/scripts/record_monthly.py \
   --append-master emails/p2p_car_rental_companies.csv
 ```
 
-Omit `--append-master` to only save the monthly snapshot under `emails/runs/`.
+- Omit `--append-master` (and pass `--baseline-master emails/p2p_car_rental_companies.csv`) if you want to check new unique email counts without appending yet.
+- If re-recording an in-progress monthly batch after expanding discovery, restore `emails/p2p_car_rental_companies.csv` to its pre-batch baseline first so earlier rows from the same month are not appended twice.
+- Remove temporary `emails/runs/discovered_YYYY-MM.csv` and `emails/runs/enriched_YYYY-MM.csv` files after recording the final snapshot.
 
 ### Step 4: Verify output
 
@@ -114,8 +122,8 @@ python3 -m unittest emails/crawl-car-rentals/scripts/test_scripts.py
 
 Confirm:
 - Every row has all 7 columns and valid CSV quoting.
-- No major global rental chains or OTA aggregators slipped into new rows.
-- Contact coverage (Email and/or Phone) increased as expected.
+- No major global rental chains, P2P marketplaces, or OTA aggregators slipped into new rows.
+- Contact coverage and new unique emails vs the previous master CSV meet the target.
 
 ## Additional Resources
 
