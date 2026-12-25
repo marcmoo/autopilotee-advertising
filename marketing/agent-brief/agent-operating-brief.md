@@ -21,6 +21,8 @@ Drive qualified demo bookings (Calendly: `https://calendly.com/jidosoju/30min`) 
 
 ## CORE MESSAGING / 核心信息
 
+- Official website: `https://carsharingwhitelabel.com`
+- Official Instagram: `https://www.instagram.com/carsharingwhitelabel/` (`@carsharingwhitelabel`)
 - One-liner: **"Every feature Turo has, we have more — your own white-label car-sharing web + mobile app: carsharingwhitelabel.com"**
 - Secondary: "Launch your own Turo and Hertz under your own brand — web + iOS/Android in weeks, no tech build required."
 - Always funnel to: `carsharingwhitelabel.com` -> Calendly `https://calendly.com/jidosoju/30min`.

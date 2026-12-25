@@ -2,6 +2,12 @@
 
 Marketing strategy, automation prompts, task definitions, and reusable channel copy for **carsharingwhitelabel.com**.
 
+## Official Channels
+
+- **Website:** `https://carsharingwhitelabel.com`
+- **Instagram:** `https://www.instagram.com/carsharingwhitelabel/` (`@carsharingwhitelabel`)
+- **Demo CTA (Calendly):** `https://calendly.com/jidosoju/30min`
+
 ## Marketing Asset Rules
 
 - This repo is the source of truth for **carsharingwhitelabel.com** marketing assets and automation prompts. Do not duplicate campaign assets into product repos unless a specific implementation needs a copy.
@@ -14,8 +20,9 @@ Marketing strategy, automation prompts, task definitions, and reusable channel c
 - `marketing/queue/` is the file-based approval workflow (`pending/`, `approved/`, `published/`, `rejected/`). Agents only write to `pending/` and only execute from `approved/`.
 - `marketing/state/` tracks operational state (`account-health.json`, `utm-links.csv`, `growth-plan.md`, `metrics/`, and gitignored raw `logs/*.jsonl`).
 - `marketing/agent-brief/agent-operating-brief.md` is the machine-readable operating brief for Hermes (Gemma 12B) and OpenClaw.
-- `marketing/agent-brief/tasks/*.yaml` defines legacy scheduled task specs wrapped by `marketing/skills/outbound-pipeline/`.
-- `marketing/agent-brief/templates/*.md` contains reusable channel copy for cold email, Reddit, Facebook groups, X/Twitter, LinkedIn, DMs, and blog/SEO outlines.
+- `marketing/agent-brief/tasks/*.yaml` defines legacy scheduled automation tasks for enrichment, scraping, classification, generation, distribution, and reply tracking, wrapped by `marketing/skills/outbound-pipeline/`.
+- `marketing/agent-brief/templates/*.md` contains reusable channel copy for cold email, Reddit, Facebook groups, X/Twitter, LinkedIn, Instagram, DMs, and blog/SEO outlines.
+- `marketing/campaigns/YYYY-MM-DD-<campaign-slug>/` stores individual campaign drafts and assets outside `templates/`, named with the year, month, day, and campaign slug.
 
 ## Marketing Automation Operating Rules
 
