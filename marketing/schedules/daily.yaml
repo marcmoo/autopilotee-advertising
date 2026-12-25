@@ -58,6 +58,7 @@ jobs:
       - marketing/agent-brief/tasks/04-distribute.yaml
     pre_commands:
       - "python3 marketing/skills/account-health/scripts/check_health.py check"
+      - "python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py expire-stale"
       - "python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py validate --scope approved"
       - "python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py list-ready --json"
     owner: hands

@@ -11,19 +11,23 @@ import datetime as dt
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
-DEFAULT_WARM_UP = {
-    "week_1_multiplier": 0.3,
-    "weekly_increment": 0.2,
-    "max_multiplier": 1.0,
-}
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-DEFAULT_STOP_CONDITIONS = {
-    "bounce_rate_pct": 5.0,
-    "complaint_rate_pct": 0.3,
-    "block_rate_pct": 30.0,
-}
+from common import (
+    CHANNELS_YAML_REL,
+    CONFIG_DISABLED_REASON,
+    HEALTH_JSON_REL,
+    OUTREACH_LOG_REL,
+    append_jsonl,
+    compute_effective_cap,
+    evaluate_health,
+    fmt_iso,
+    load_health,
+    parse_channels_yaml,
+    parse_iso,
+    save_health,
+)
 
 VALID_EVENTS = {
     "sent",
@@ -35,232 +39,6 @@ VALID_EVENTS = {
     "demo_booked",
     "reset",
 }
-
-
-def utc_now_iso(now: dt.datetime | None = None) -> str:
-    current = now or dt.datetime.now(dt.timezone.utc)
-    return current.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def parse_iso(value: str) -> dt.datetime:
-    cleaned = value.strip()
-    if cleaned.endswith("Z"):
-        cleaned = cleaned[:-1] + "+00:00"
-    parsed = dt.datetime.fromisoformat(cleaned)
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=dt.timezone.utc)
-    return parsed.astimezone(dt.timezone.utc)
-
-
-def parse_simple_channels_yaml(path: Path) -> dict[str, Any]:
-    """Parse numeric rules from marketing/context/channels.yaml without third-party libs."""
-    config: dict[str, Any] = {
-        "warm_up": dict(DEFAULT_WARM_UP),
-        "stop_conditions": dict(DEFAULT_STOP_CONDITIONS),
-        "channels": {},
-    }
-    if not path.exists():
-        return config
-
-    section: str | None = None
-    current_channel: str | None = None
-
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
-        line = raw_line.split("#", 1)[0].rstrip()
-        if not line.strip():
-            continue
-        indent = len(line) - len(line.lstrip(" "))
-        stripped = line.strip()
-
-        if indent == 0 and stripped.endswith(":"):
-            section = stripped[:-1]
-            current_channel = None
-            continue
-
-        if section in ("warm_up", "stop_conditions") and indent == 2 and ":" in stripped:
-            key, val = [part.strip() for part in stripped.split(":", 1)]
-            try:
-                config[section][key] = float(val)
-            except ValueError:
-                pass
-            continue
-
-        if section == "channels":
-            if indent == 2 and stripped.endswith(":"):
-                current_channel = stripped[:-1]
-                config["channels"][current_channel] = {}
-            elif indent == 4 and current_channel and ":" in stripped:
-                key, val = [part.strip() for part in stripped.split(":", 1)]
-                if val in ("true", "false"):
-                    config["channels"][current_channel][key] = val == "true"
-                else:
-                    try:
-                        config["channels"][current_channel][key] = int(val)
-                    except ValueError:
-                        config["channels"][current_channel][key] = val
-
-    return config
-
-
-def compute_effective_cap(base_cap: int, warm_up_week: int, warm_up_cfg: dict[str, float]) -> int:
-    week = max(1, int(warm_up_week))
-    mult = min(
-        float(warm_up_cfg["max_multiplier"]),
-        float(warm_up_cfg["week_1_multiplier"])
-        + float(warm_up_cfg["weekly_increment"]) * (week - 1),
-    )
-    return max(1, round(int(base_cap) * mult))
-
-
-def load_health(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return {"updated_at": utc_now_iso(), "channels": {}}
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def save_health(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-
-
-def load_events(log_path: Path) -> list[dict[str, Any]]:
-    if not log_path.exists():
-        return []
-    events: list[dict[str, Any]] = []
-    for line in log_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            events.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    return events
-
-
-def append_event(log_path: Path, entry: dict[str, Any]) -> None:
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    with log_path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(entry) + "\n")
-
-
-def evaluate_health(
-    root: Path,
-    now: dt.datetime | None = None,
-    min_sends_for_bounce: int = 10,
-    min_attempts_for_block: int = 5,
-) -> tuple[dict[str, Any], list[str]]:
-    current = now or dt.datetime.now(dt.timezone.utc)
-    today_date = current.date()
-    seven_days_ago = current - dt.timedelta(days=7)
-
-    cfg = parse_simple_channels_yaml(root / "marketing/context/channels.yaml")
-    health_path = root / "marketing/state/account-health.json"
-    log_path = root / "marketing/state/logs/outreach.jsonl"
-
-    health = load_health(health_path)
-    events = load_events(log_path)
-
-    # Ensure every configured channel exists in health state.
-    for ch_name, ch_cfg in cfg["channels"].items():
-        if ch_name not in health["channels"]:
-            base_cap = int(ch_cfg.get("base_daily_cap", 5))
-            health["channels"][ch_name] = {
-                "enabled": bool(ch_cfg.get("enabled", True)),
-                "warm_up_week": 1,
-                "base_daily_cap": base_cap,
-                "effective_daily_cap": compute_effective_cap(base_cap, 1, cfg["warm_up"]),
-                "sent_today": 0,
-                "sends_7d": 0,
-                "bounces_7d": 0,
-                "complaints_7d": 0,
-                "blocks_7d": 0,
-                "attempts_7d": 0,
-                "disabled_reason": None,
-            }
-
-    # Find latest reset timestamp per channel so old incidents before human reset do not re-trip.
-    last_reset: dict[str, dt.datetime] = {}
-    for ev in events:
-        if ev.get("event") == "reset" and ev.get("channel") and ev.get("timestamp"):
-            ts = parse_iso(ev["timestamp"])
-            ch = ev["channel"]
-            if ch not in last_reset or ts > last_reset[ch]:
-                last_reset[ch] = ts
-
-    tripped: list[str] = []
-    stops = cfg["stop_conditions"]
-
-    for ch_name, ch_state in health["channels"].items():
-        base_cap = int(cfg["channels"].get(ch_name, {}).get("base_daily_cap", ch_state.get("base_daily_cap", 5)))
-        ch_state["base_daily_cap"] = base_cap
-        ch_state["effective_daily_cap"] = compute_effective_cap(
-            base_cap, int(ch_state.get("warm_up_week", 1)), cfg["warm_up"]
-        )
-
-        window_start = max(seven_days_ago, last_reset.get(ch_name, seven_days_ago))
-        sent_today = 0
-        sends_7d = 0
-        bounces_7d = 0
-        complaints_7d = 0
-        blocks_7d = 0
-
-        for ev in events:
-            if ev.get("channel") != ch_name or not ev.get("timestamp"):
-                continue
-            ts = parse_iso(ev["timestamp"])
-            if ts < window_start or ts > current:
-                continue
-            kind = ev.get("event")
-            if kind == "sent":
-                sends_7d += 1
-                if ts.date() == today_date:
-                    sent_today += 1
-            elif kind == "bounce":
-                bounces_7d += 1
-            elif kind == "complaint":
-                complaints_7d += 1
-            elif kind == "block":
-                blocks_7d += 1
-
-        attempts_7d = sends_7d + blocks_7d
-        ch_state["sent_today"] = sent_today
-        ch_state["sends_7d"] = sends_7d
-        ch_state["bounces_7d"] = bounces_7d
-        ch_state["complaints_7d"] = complaints_7d
-        ch_state["blocks_7d"] = blocks_7d
-        ch_state["attempts_7d"] = attempts_7d
-
-        reasons: list[str] = []
-        if sends_7d >= min_sends_for_bounce:
-            bounce_pct = (bounces_7d / sends_7d) * 100.0
-            if bounce_pct > float(stops["bounce_rate_pct"]):
-                reasons.append(f"bounce_rate {bounce_pct:.1f}% > {stops['bounce_rate_pct']}%")
-
-        if sends_7d > 0:
-            complaint_pct = (complaints_7d / sends_7d) * 100.0
-            if complaint_pct > float(stops["complaint_rate_pct"]):
-                reasons.append(
-                    f"complaint_rate {complaint_pct:.2f}% > {stops['complaint_rate_pct']}%"
-                )
-        elif complaints_7d > 0:
-            reasons.append(f"complaints_7d={complaints_7d}")
-
-        if attempts_7d >= min_attempts_for_block:
-            block_pct = (blocks_7d / attempts_7d) * 100.0
-            if block_pct > float(stops["block_rate_pct"]):
-                reasons.append(f"block_rate {block_pct:.1f}% > {stops['block_rate_pct']}%")
-
-        if reasons:
-            ch_state["enabled"] = False
-            ch_state["disabled_reason"] = "; ".join(reasons)
-            tripped.append(f"{ch_name}: {ch_state['disabled_reason']}")
-        elif not ch_state.get("enabled", True) and ch_state.get("disabled_reason"):
-            tripped.append(f"{ch_name}: {ch_state['disabled_reason']}")
-
-    health["updated_at"] = utc_now_iso(current)
-    save_health(health_path, health)
-    return health, tripped
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -290,13 +68,13 @@ def cmd_record(args: argparse.Namespace) -> int:
     root = Path(args.root)
     now = parse_iso(args.now) if args.now else dt.datetime.now(dt.timezone.utc)
     entry = {
-        "timestamp": utc_now_iso(now),
+        "timestamp": fmt_iso(now),
         "channel": args.channel,
         "event": args.event,
         "lead_id": args.lead_id or "",
         "note": args.note or "",
     }
-    append_event(root / "marketing/state/logs/outreach.jsonl", entry)
+    append_jsonl(root / OUTREACH_LOG_REL, entry)
     _, tripped = evaluate_health(root, now=now)
     print(f"Recorded {args.event} for {args.channel}.")
     if tripped:
@@ -307,21 +85,37 @@ def cmd_record(args: argparse.Namespace) -> int:
 
 def cmd_advance_week(args: argparse.Namespace) -> int:
     root = Path(args.root)
-    health_path = root / "marketing/state/account-health.json"
-    cfg = parse_simple_channels_yaml(root / "marketing/context/channels.yaml")
+    health_path = root / HEALTH_JSON_REL
+    cfg = parse_channels_yaml(root / CHANNELS_YAML_REL)
     health = load_health(health_path)
     if args.channel not in health["channels"]:
         print(f"Unknown channel: {args.channel}", file=sys.stderr)
         return 1
+    ch_cfg = cfg["channels"].get(args.channel, {})
     st = health["channels"][args.channel]
-    if not st.get("enabled", True):
-        print(f"Cannot advance disabled channel {args.channel}: {st.get('disabled_reason')}", file=sys.stderr)
+    if not ch_cfg.get("enabled", True):
+        print(
+            f"Cannot advance disabled channel {args.channel}: {CONFIG_DISABLED_REASON}",
+            file=sys.stderr,
+        )
         return 2
+    if not st.get("enabled", True):
+        print(
+            f"Cannot advance disabled channel {args.channel}: {st.get('disabled_reason')}",
+            file=sys.stderr,
+        )
+        return 2
+    base_cap = int(ch_cfg.get("base_daily_cap", st.get("base_daily_cap", 5)))
+    ramp_max = ch_cfg.get("ramp_cap_max")
+    st["base_daily_cap"] = base_cap
     st["warm_up_week"] = int(st.get("warm_up_week", 1)) + 1
     st["effective_daily_cap"] = compute_effective_cap(
-        int(st.get("base_daily_cap", 5)), st["warm_up_week"], cfg["warm_up"]
+        base_cap,
+        st["warm_up_week"],
+        cfg["warm_up"],
+        ramp_cap_max=ramp_max,
     )
-    health["updated_at"] = utc_now_iso()
+    health["updated_at"] = fmt_iso()
     save_health(health_path, health)
     print(
         f"Advanced {args.channel} to week {st['warm_up_week']} (effective_daily_cap={st['effective_daily_cap']})."
@@ -332,7 +126,7 @@ def cmd_advance_week(args: argparse.Namespace) -> int:
 def cmd_reset(args: argparse.Namespace) -> int:
     root = Path(args.root)
     now = parse_iso(args.now) if args.now else dt.datetime.now(dt.timezone.utc)
-    health_path = root / "marketing/state/account-health.json"
+    health_path = root / HEALTH_JSON_REL
     health = load_health(health_path)
     if args.channel not in health["channels"]:
         print(f"Unknown channel: {args.channel}", file=sys.stderr)
@@ -340,20 +134,26 @@ def cmd_reset(args: argparse.Namespace) -> int:
     st = health["channels"][args.channel]
     st["enabled"] = True
     st["disabled_reason"] = None
-    health["updated_at"] = utc_now_iso(now)
+    health["updated_at"] = fmt_iso(now)
     save_health(health_path, health)
-    append_event(
-        root / "marketing/state/logs/outreach.jsonl",
+    append_jsonl(
+        root / OUTREACH_LOG_REL,
         {
-            "timestamp": utc_now_iso(now),
+            "timestamp": fmt_iso(now),
             "channel": args.channel,
             "event": "reset",
             "lead_id": "",
             "note": args.reason,
         },
     )
-    evaluate_health(root, now=now)
-    print(f"Re-enabled {args.channel}: {args.reason}")
+    updated_health, _ = evaluate_health(root, now=now)
+    if not updated_health["channels"][args.channel].get("enabled", True):
+        print(
+            f"Cleared incident for {args.channel}, but channel remains disabled: "
+            f"{updated_health['channels'][args.channel].get('disabled_reason')}"
+        )
+    else:
+        print(f"Re-enabled {args.channel}: {args.reason}")
     return 0
 
 

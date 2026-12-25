@@ -9,7 +9,9 @@ Enforces warm-up caps and stop conditions across all outreach and social channel
 
 ## Thresholds (Defaults from `marketing/context/channels.yaml`)
 
-- **Warm-up formula:** `max(1, round(base_daily_cap * min(1.0, 0.3 + 0.2 * (warm_up_week - 1))))`
+- **Warm-up formula:** `max(1, round(base_daily_cap * min(1.0, 0.3 + 0.2 * (warm_up_week - 1))))` through full warm-up (week 5). For channels with `ramp_cap_max` above `base_daily_cap` (such as email), each subsequent week ramps by `+10/week` up to `ramp_cap_max`.
+- **Config disablement:** Setting `enabled: false` in `marketing/context/channels.yaml` disables that channel in live health state without clearing existing circuit-breaker reasons.
+- **Same-day resets:** Running `reset` clears the rolling incident window for circuit-breakers, while keeping today's `sent_today` count intact so daily caps cannot be exceeded after a reset.
 - **Bounce rate halt:** > 5.0% over rolling 7 days (minimum 10 sends)
 - **Complaint rate halt:** > 0.3% over rolling 7 days (triggers on any complaint once above threshold)
 - **Block/captcha halt:** > 30.0% over rolling 7 days (minimum 5 attempts)

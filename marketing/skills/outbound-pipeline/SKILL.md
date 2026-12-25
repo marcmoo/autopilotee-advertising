@@ -43,11 +43,11 @@ Task Progress:
    ```bash
    python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py validate --scope approved
    ```
-3. List only approved items allowed by `account-health.json` caps and circuit-breakers:
+3. List only approved items allowed by `account-health.json` caps, `channels.yaml` enablement, TTL (`expires_at`), permanent opt-out suppression, and 30-day per-lead frequency caps:
    ```bash
    python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py list-ready
    ```
-4. After sending or posting an approved item, move it to `published/` and log the event:
+4. After sending or posting an approved item, move it from `approved/` to `published/`, log the send, and refresh `account-health.json`:
    ```bash
    python3 marketing/skills/outbound-pipeline/scripts/queue_ops.py mark-published \
      --file marketing/queue/approved/<draft>.md \

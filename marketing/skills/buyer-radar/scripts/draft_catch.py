@@ -8,14 +8,52 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
-import json
 import re
 import sys
 from pathlib import Path
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from common import (
+    QUEUE_DIR_REL,
+    SEEN_THREADS_LOG_REL,
+    append_jsonl,
+    fmt_iso,
+    iter_md_files,
+    load_jsonl,
+    serialize_frontmatter,
+    utc_now,
+)
 
 VALID_CHANNELS = {"reddit", "x", "threads", "facebook"}
 VALID_SEGMENTS = {"turo_host", "fleet", "dealer", "entrepreneur", "specialty", "unknown"}
+MIN_STAGE_INTENT = 3
+
+# Only strip known tracking/referral query parameters so identity-bearing params
+# such as Facebook's story_fbid and id are preserved during deduplication.
+TRACKING_QUERY_PARAMS = {
+    "app",
+    "dclid",
+    "fbclid",
+    "feature",
+    "gclid",
+    "igsh",
+    "igshid",
+    "mc_cid",
+    "mc_eid",
+    "mibextid",
+    "msclkid",
+    "rdid",
+    "ref",
+    "ref_src",
+    "ref_url",
+    "s",
+    "share_id",
+    "si",
+    "source",
+    "yclid",
+}
 
 
 def normalize_url(url: str) -> str:
@@ -23,50 +61,26 @@ def normalize_url(url: str) -> str:
     scheme = (parsed.scheme or "https").lower()
     netloc = parsed.netloc.lower()
     path = parsed.path.rstrip("/")
-    return urlunparse((scheme, netloc, path, "", "", ""))
-
-
-def utc_now(override: str | None = None) -> dt.datetime:
-    if not override:
-        return dt.datetime.now(dt.timezone.utc)
-    cleaned = override.strip()
-    if cleaned.endswith("Z"):
-        cleaned = cleaned[:-1] + "+00:00"
-    parsed = dt.datetime.fromisoformat(cleaned)
-    if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=dt.timezone.utc)
-    return parsed.astimezone(dt.timezone.utc)
-
-
-def fmt_iso(ts: dt.datetime) -> str:
-    return ts.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kept_params = sorted(
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=False)
+        if not k.lower().startswith("utm_") and k.lower() not in TRACKING_QUERY_PARAMS
+    )
+    query = urlencode(kept_params, doseq=True)
+    return urlunparse((scheme, netloc, path, "", query, ""))
 
 
 def load_seen_urls(seen_path: Path) -> set[str]:
-    if not seen_path.exists():
-        return set()
-    urls: set[str] = set()
-    for line in seen_path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            item = json.loads(line)
-            if item.get("normalized_url"):
-                urls.add(item["normalized_url"])
-        except json.JSONDecodeError:
-            continue
-    return urls
+    return {
+        item["normalized_url"]
+        for item in load_jsonl(seen_path)
+        if item.get("normalized_url")
+    }
 
 
 def slugify(text: str, max_len: int = 36) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     return (slug[:max_len].strip("-")) or "thread"
-
-
-def yaml_escape(value: str) -> str:
-    escaped = value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
-    return f'"{escaped}"'
 
 
 def check_disclosure(body: str) -> bool:
@@ -77,8 +91,20 @@ def check_disclosure(body: str) -> bool:
     return any(marker in lower for marker in disclosure_markers)
 
 
+def allocate_draft_id(queue_root: Path, channel: str, date_part: str, title: str) -> str:
+    """Allocate a sequence ID unused across all queue states (pending, approved, published, rejected)."""
+    existing_names = {p.name for p in iter_md_files(queue_root)}
+    base_slug = slugify(title)
+    seq = 1
+    while True:
+        draft_id = f"{channel}-{date_part}-{seq:03d}-{base_slug}"
+        if f"{draft_id}.md" not in existing_names:
+            return draft_id
+        seq += 1
+
+
 def cmd_check_seen(args: argparse.Namespace) -> int:
-    seen_path = Path(args.root) / "marketing/state/logs/seen_threads.jsonl"
+    seen_path = Path(args.root) / SEEN_THREADS_LOG_REL
     norm = normalize_url(args.url)
     seen = load_seen_urls(seen_path)
     if norm in seen:
@@ -90,11 +116,18 @@ def cmd_check_seen(args: argparse.Namespace) -> int:
 
 def cmd_create(args: argparse.Namespace) -> int:
     root = Path(args.root)
-    seen_path = root / "marketing/state/logs/seen_threads.jsonl"
+    seen_path = root / SEEN_THREADS_LOG_REL
     norm_url = normalize_url(args.url)
     seen = load_seen_urls(seen_path)
 
-    if norm_url in seen and not args.force:
+    if args.intent < MIN_STAGE_INTENT:
+        print(
+            f"Intent score {args.intent} is below minimum {MIN_STAGE_INTENT}; skipping draft.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if norm_url in seen:
         print(f"Duplicate thread URL already processed: {norm_url}", file=sys.stderr)
         return 1
 
@@ -107,9 +140,9 @@ def cmd_create(args: argparse.Namespace) -> int:
         print("Draft body is required (--body or --body-file).", file=sys.stderr)
         return 1
 
-    if not check_disclosure(body) and not args.allow_missing_disclosure:
+    if not check_disclosure(body):
         print(
-            "Product mentioned without affiliation disclosure. Add disclosure or pass --allow-missing-disclosure.",
+            "Product mentioned without affiliation disclosure. Add explicit affiliation disclosure.",
             file=sys.stderr,
         )
         return 1
@@ -118,53 +151,39 @@ def cmd_create(args: argparse.Namespace) -> int:
     expires = now + dt.timedelta(hours=args.ttl_hours)
     date_part = now.strftime("%Y-%m-%d")
 
-    out_dir = root / "marketing/queue/pending" / args.channel
+    queue_root = root / QUEUE_DIR_REL
+    out_dir = queue_root / "pending" / args.channel
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    base_slug = slugify(args.title)
-    seq = 1
-    while True:
-        draft_id = f"{args.channel}-{date_part}-{seq:03d}-{base_slug}"
-        out_path = out_dir / f"{draft_id}.md"
-        if not out_path.exists():
-            break
-        seq += 1
+    draft_id = allocate_draft_id(queue_root, args.channel, date_part, args.title)
+    out_path = out_dir / f"{draft_id}.md"
 
-    frontmatter = "\n".join(
-        [
-            "---",
-            f"id: {draft_id}",
-            f"channel: {args.channel}",
-            "type: reply",
-            f"created_at: {fmt_iso(now)}",
-            f"expires_at: {fmt_iso(expires)}",
-            f"target_url: {yaml_escape(args.url.strip())}",
-            f"thread_title: {yaml_escape(args.title.strip())}",
-            'lead_id: ""',
-            f"segment: {args.segment}",
-            f"intent_score: {args.intent}",
-            f"utm_slug: {args.utm_slug or ''}",
-            "status: pending",
-            "---",
-            "",
-        ]
+    meta = {
+        "id": draft_id,
+        "channel": args.channel,
+        "type": "reply",
+        "created_at": fmt_iso(now),
+        "expires_at": fmt_iso(expires),
+        "target_url": args.url.strip(),
+        "thread_title": args.title.strip(),
+        "lead_id": "",
+        "segment": args.segment,
+        "intent_score": str(args.intent),
+        "utm_slug": args.utm_slug or "",
+        "status": "pending",
+    }
+    out_path.write_text(serialize_frontmatter(meta, body), encoding="utf-8")
+
+    append_jsonl(
+        seen_path,
+        {
+            "timestamp": fmt_iso(now),
+            "channel": args.channel,
+            "normalized_url": norm_url,
+            "draft_id": draft_id,
+            "intent_score": args.intent,
+        },
     )
-    out_path.write_text(frontmatter + body + "\n", encoding="utf-8")
-
-    seen_path.parent.mkdir(parents=True, exist_ok=True)
-    with seen_path.open("a", encoding="utf-8") as fh:
-        fh.write(
-            json.dumps(
-                {
-                    "timestamp": fmt_iso(now),
-                    "channel": args.channel,
-                    "normalized_url": norm_url,
-                    "draft_id": draft_id,
-                    "intent_score": args.intent,
-                }
-            )
-            + "\n"
-        )
 
     print(f"Created draft: {out_path}")
     return 0
@@ -190,8 +209,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_create.add_argument("--body", default="")
     p_create.add_argument("--body-file", default="")
     p_create.add_argument("--now", help="Override current UTC ISO timestamp.")
-    p_create.add_argument("--force", action="store_true", help="Allow duplicate URL.")
-    p_create.add_argument("--allow-missing-disclosure", action="store_true")
     p_create.set_defaults(func=cmd_create)
 
     return parser

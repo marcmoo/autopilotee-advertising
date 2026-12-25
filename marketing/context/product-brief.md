@@ -9,6 +9,7 @@
 - **Platforms:** Branded web app (`autopilotee-cars`) + native iOS and Android app (`autopiloteeFlutter`).
 - **Primary CTA:** Book a 30-minute walkthrough at `https://calendly.com/jidosoju/30min`.
 - **Primary Landing Page:** `https://www.carsharingwhitelabel.com`
+- **Official Instagram:** `https://www.instagram.com/carsharingwhitelabel/` (`@carsharingwhitelabel`)
 
 ## Core Messaging
 

@@ -31,6 +31,6 @@ status: pending
 
 ## Rules
 
-- No agent may post, DM, or send email from `pending/`. Only `approved/` items are eligible.
-- Community thread replies (`reddit`, `x`, `threads`, `facebook`) default to a 24-hour TTL (`expires_at`). Run `queue_ops.py expire-stale` before triage or distribution so stale replies are not posted late.
-- Cold email drafts must include sender identity, physical mailing address, and one-click unsubscribe before approval.
+- No agent may post, DM, or send email from `pending/`. Only `approved/` items are eligible, and `queue_ops.py mark-published` rejects files outside `approved/`.
+- Community thread replies (`reddit`, `x`, `threads`, `facebook`) default to a 24-hour TTL (`expires_at`). Run `queue_ops.py expire-stale` before triage and before distribution; `list-ready` also skips expired approved drafts.
+- Cold email drafts must include a subject, real sender identity (body footer or `sender` frontmatter), physical mailing address (body footer or `physical_address` frontmatter), one-click unsubscribe, and zero unresolved placeholders in subject or body before approval.
