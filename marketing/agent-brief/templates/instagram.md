@@ -20,12 +20,15 @@
 - **Audio codec:** AAC, stereo (1-2 channels), up to `48 kHz`, `128 kbps`.
 - **Duration:** Minimum `3 seconds`; keep under `3 minutes` for maximum non-follower recommendation reach (platform ingest supports up to 15-20 minutes).
 - **File size:** Keep under `300 MB` for reliable publishing (platform ceiling is `4 GB`).
-- **UI safe zones:** Keep all text, subtitles, and stat cards clear of:
+- **UI safe zones & vertical fill:** Fill ~70-75% of the vertical height (`y=185` to `y=1565` on `1080 x 1920 px`) using full-height stacked cards, large headlines (`80-112 px`), oversized metrics (`148-196 px`), and tall cropped B-roll (`~904 x 680 px`). Never shrink text into a small center band occupying only 1/3 of the screen. Keep critical small text clear of:
   - Top **14%** (`~270 px`)
-  - Bottom **35%** (`~670 px`, covered by handle, caption, and audio bar)
-  - Outer sides **6%** (`~65 px` each side, with extra margin on the right for Like/Comment/Share icons)
+  - Bottom **35%** (`~670 px`, or at minimum bottom `~355 px` for the handle, caption, and audio bar)
+  - Outer sides **6%** (`~65 px` left, `~90 px` right for Like/Comment/Share icons)
+- **Rendering & motion quality:** When generating Reels programmatically with `ffmpeg`, avoid `zoompan` on crisp text slides (integer pixel rounding causes 1-pixel micro-vibration). Render text slides at rock-steady `30 fps` (`-loop 1` + `fps=30`) and drive motion with clean `xfade` transitions and live product B-roll.
+- **Draft variety:** When generating options for review, produce 3 distinct variations covering different tones (friendly, normal/direct, professional), layouts (stacked bento cards, left-aligned editorial, Swiss executive report), and `xfade` transitions (`circleopen`, `wipeup`, `fadeblack`).
 - **Cover frame:** Design or pick a clean cover frame with the headline centered inside the **3:4 (`1080 x 1440 px`)** profile grid crop.
 - **B-roll:** Reuse existing product demos from `videos/` (for example `videos/calendar-blocking_compressed.mp4`, `videos/calendar-pricing_compressed.mp4`).
+- **Git hygiene:** Commit the reproducible generator script (e.g., `generate_reels.py`) and campaign markdown, not rendered `.mp4` exports (`marketing/campaigns/*/reels/` is gitignored).
 
 ### Captions & Hashtags
 - **Caption limit:** Up to **2,200 characters**. Put the main hook in the first `~125 characters` so it stays visible before the "... more" fold.
