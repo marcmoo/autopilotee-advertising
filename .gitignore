@@ -6,3 +6,5 @@ __pycache__/
 .codex/
 .gemini/
 marketing/campaigns/*/reels/
+marketing/state/logs/*.jsonl
+marketing/state/logs/*.log

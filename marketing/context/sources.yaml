@@ -1,0 +1,47 @@
+# Discovery sources for buyer-radar, outbound expansion, and audits.
+
+owned_properties:
+  landing_page: https://www.carsharingwhitelabel.com
+  instagram: https://www.instagram.com/carsharingwhitelabel/
+  booking_cta: https://calendly.com/jidosoju/30min
+
+lead_seeds:
+  master_csv: emails/p2p_car_rental_companies.csv
+  monthly_crawl_skill: emails/crawl-car-rentals/SKILL.md
+
+buyer_radar:
+  reddit:
+    subreddits:
+      - r/turo
+      - r/entrepreneur
+      - r/smallbusiness
+      - r/carrental
+    intent_queries:
+      - "private rental website"
+      - "off Turo"
+      - "Turo alternative"
+      - "start a car rental business"
+      - "car rental booking software"
+      - "white label car sharing"
+      - "own rental app"
+  x:
+    intent_queries:
+      - '"Turo host" ("fees" OR "off platform" OR "own website")'
+      - '"start a car rental" OR "car rental software"'
+      - '"white label" "car rental" OR "car sharing"'
+  threads:
+    intent_queries:
+      - "Turo host direct bookings"
+      - "start car rental business software"
+  facebook_groups:
+    themes:
+      - "Turo hosts and fleet owners"
+      - "Independent car rental business owners"
+      - "Private car rental & exotic fleet operators"
+
+keyword_clusters:
+  - "white label car sharing app"
+  - "turo alternative for hosts"
+  - "start a car rental business software"
+  - "peer to peer car rental platform"
+  - "car rental booking app white label"

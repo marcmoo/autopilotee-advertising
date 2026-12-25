@@ -1,0 +1,49 @@
+# Weekly and twice-weekly scheduled runs.
+# Phase 2 and Phase 3 jobs are marked status: planned; see marketing/planning/phase-2-3-roadmap.md.
+
+cadence: weekly
+
+jobs:
+  - id: account-health-warmup-review
+    status: active
+    cron: "0 8 * * 1"
+    skill: marketing/skills/account-health/SKILL.md
+    description: "Review 7-day health and advance warm_up_week for healthy channels."
+    owner: human
+    human_gate: manual_advance
+
+  - id: cmo-planner
+    status: planned
+    phase: 3
+    cron: "30 6 * * 1"
+    skill: marketing/skills/cmo-planner/SKILL.md
+    description: "Synthesize 7d digests, outreach results, and audits into marketing/state/growth-plan.md."
+    owner: brain
+    human_gate: review
+
+  - id: blog-writer
+    status: planned
+    phase: 2
+    cron: "0 7 * * 2,4"
+    skill: marketing/skills/blog-writer/SKILL.md
+    description: "Draft 1 SEO/GEO article per run from buyer-radar questions and GSC gaps."
+    owner: brain
+    human_gate: required_before_publish
+
+  - id: media-factory
+    status: planned
+    phase: 3
+    cron: "0 10 * * 3"
+    skill: marketing/skills/media-factory/SKILL.md
+    description: "Generate 3 to 5 shorts and carousels from videos/ and top buyer objections."
+    owner: brain+hands
+    human_gate: required_before_post
+
+  - id: seo-geo-audit-light
+    status: planned
+    phase: 2
+    cron: "0 7 * * 5"
+    skill: marketing/skills/seo-geo-audit/SKILL.md
+    description: "Weekly broken links, sitemap/indexing diff, and 10 to 15 tracked AI citation prompts."
+    owner: hands
+    human_gate: none

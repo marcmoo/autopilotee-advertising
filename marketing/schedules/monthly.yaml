@@ -1,0 +1,34 @@
+# Monthly scheduled runs.
+# crawl-car-rentals is active now; Phase 2 jobs are planned in marketing/planning/phase-2-3-roadmap.md.
+
+cadence: monthly
+
+jobs:
+  - id: crawl-car-rentals
+    status: active
+    phase: 1
+    cron: "0 6 1 * *"
+    skill: emails/crawl-car-rentals/SKILL.md
+    description: "Discover independent car rental companies across Turo and Western Europe markets and enrich contacts."
+    owner: hands
+    human_gate: optional_review
+    output: emails/runs/car_rentals_YYYY-MM.csv
+
+  - id: context-refresh
+    status: planned
+    phase: 2
+    cron: "0 7 1-7 * 1"
+    skill: marketing/skills/context-refresh/SKILL.md
+    description: "Re-crawl carsharingwhitelabel.com and top 5 competitors; propose diffs to marketing/context/."
+    owner: brain+hands
+    human_gate: required
+
+  - id: site-cro-and-seo-deep-audit
+    status: planned
+    phase: 2
+    cron: "0 7 8-14 * 1"
+    skill: marketing/skills/site-cro-audit/SKILL.md
+    companion_skill: marketing/skills/seo-geo-audit/SKILL.md
+    description: "Full 60+ check technical SEO/GEO crawl + landing page CRO teardown -> coding-agent fix prompt."
+    owner: brain+hands
+    human_gate: human_hands_prompt_to_coding_agent

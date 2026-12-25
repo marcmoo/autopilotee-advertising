@@ -1,0 +1,10 @@
+slug,channel,campaign,utm_source,utm_medium,utm_campaign,destination_url,notes
+email-seed-demo,email,seed-506-enrichment,cold_email,email,seed-506-demo,https://calendly.com/jidosoju/30min?utm_source=cold_email&utm_medium=email&utm_campaign=seed-506-demo,Cold email Calendly CTA for seed list
+email-seed-site,email,seed-506-enrichment,cold_email,email,seed-506-site,https://www.carsharingwhitelabel.com/?utm_source=cold_email&utm_medium=email&utm_campaign=seed-506-site,Cold email landing page link
+reddit-turo,reddit,buyer-radar,reddit,community,buyer-radar-turo,https://www.carsharingwhitelabel.com/?utm_source=reddit&utm_medium=community&utm_campaign=buyer-radar-turo,Reddit value-first thread replies
+x-radar,x,buyer-radar,x,social,buyer-radar-x,https://www.carsharingwhitelabel.com/?utm_source=x&utm_medium=social&utm_campaign=buyer-radar-x,X replies and product posts
+threads-radar,threads,buyer-radar,threads,social,buyer-radar-threads,https://www.carsharingwhitelabel.com/?utm_source=threads&utm_medium=social&utm_campaign=buyer-radar-threads,Threads replies and posts
+fb-groups,facebook,buyer-radar,facebook,community,buyer-radar-fb,https://www.carsharingwhitelabel.com/?utm_source=facebook&utm_medium=community&utm_campaign=buyer-radar-fb,Facebook host group comments
+li-outbound,linkedin,outbound,linkedin,social,fleet-outbound,https://calendly.com/jidosoju/30min?utm_source=linkedin&utm_medium=social&utm_campaign=fleet-outbound,LinkedIn fleet and dealer outreach
+ig-organic,instagram,brand-social,instagram,social,ig-bio-and-posts,https://www.carsharingwhitelabel.com/?utm_source=instagram&utm_medium=social&utm_campaign=ig-bio-and-posts,Official @carsharingwhitelabel Instagram posts and reels
+dm-hosts,dm,outbound,direct_dm,dm,host-dm,https://calendly.com/jidosoju/30min?utm_source=direct_dm&utm_medium=dm&utm_campaign=host-dm,Direct DM outreach to Turo hosts
